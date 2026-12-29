@@ -259,21 +259,24 @@ def _build_frontmatter(
     return "\n".join(lines)
 
 
-def _resolve_unique_path(output_dir: Path, stem: str, ext: str = ".md") -> Path:
-    """Return ``output_dir/stem.ext``, suffixing ``_2``, ``_3``... on collisions."""
-    candidate = output_dir / f"{stem}{ext}"
-    if not candidate.exists():
-        return candidate
+def _resolve_unique_path(output_dir: Path, stem: str, *, pdf: bool, docx: bool) -> Path:
+    """Choose a Markdown path whose stem is free for all enabled exports."""
+    extensions = [".md"]
+    if pdf:
+        extensions.append(".pdf")
+    if docx:
+        extensions.append(".docx")
+
+    candidate = output_dir / f"{stem}.md"
     i = 2
-    while True:
+    while any(candidate.with_suffix(ext).exists() for ext in extensions):
         suffix = f"_{i}"
         unique_stem = (
             stem[:_MAX_FILENAME_STEM_LENGTH - len(suffix)].rstrip("._ ") + suffix
         )
-        candidate = output_dir / f"{unique_stem}{ext}"
-        if not candidate.exists():
-            return candidate
+        candidate = output_dir / f"{unique_stem}.md"
         i += 1
+    return candidate
 
 
 # =============================================================================
@@ -350,7 +353,9 @@ async def main(args):
 
     output_dir = Path("outputs")
     output_dir.mkdir(parents=True, exist_ok=True)
-    md_path = _resolve_unique_path(output_dir, safe_stem, ".md")
+    md_path = _resolve_unique_path(
+        output_dir, safe_stem, pdf=not args.no_pdf, docx=not args.no_docx
+    )
     # Encode before opening the file so a codec error cannot leave an empty report.
     markdown = final_markdown.replace("\n", os.linesep)
     try:

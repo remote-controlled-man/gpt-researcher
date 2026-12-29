@@ -72,6 +72,44 @@ def pdf_renderer(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_exports_without_markdown_are_preserved(
+    tmp_path, monkeypatch, offline_research, pdf_renderer
+):
+    monkeypatch.chdir(tmp_path)
+    await run_cli("Report.v1", "--no-pdf")
+    outputs = Path("outputs")
+    original = outputs / "Report.v1.docx"
+    previous_bytes = original.read_bytes()
+    (outputs / "Report.v1.md").unlink()
+    (outputs / "Report.v1_2.pdf").write_bytes(b"previous PDF")
+
+    await run_cli("Report.v1")
+
+    assert original.read_bytes() == previous_bytes
+    assert pdf_renderer == [outputs / "Report.v1_3.pdf"]
+    assert "Unique report content 1" in (outputs / "Report.v1_3.md").read_text()
+    docx = Document(outputs / "Report.v1_3.docx")
+    assert any("Unique report content 1" in p.text for p in docx.paragraphs)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("disabled", ["pdf", "docx"])
+async def test_disabled_export_does_not_force_a_suffix(
+    tmp_path, monkeypatch, offline_research, pdf_renderer, disabled
+):
+    monkeypatch.chdir(tmp_path)
+    outputs = Path("outputs")
+    outputs.mkdir()
+    previous = outputs / f"Report.{disabled}"
+    previous.write_bytes(b"previous export")
+
+    await run_cli("Report", f"--no-{disabled}")
+
+    assert (outputs / "Report.md").exists()
+    assert previous.read_bytes() == b"previous export"
+
+
+@pytest.mark.asyncio
 async def test_pdf_renderer_receives_unique_markdown_stems(
     tmp_path, monkeypatch, offline_research, pdf_renderer
 ):
